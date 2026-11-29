@@ -1,9 +1,31 @@
 import { Router, Request, Response } from "express";
 import { prisma } from "../prisma.js";
 import { config } from "../config.js";
-import { sarvamTTS, getAudioBuffer, isSarvamEnabled } from "./sarvam-tts.js";
+import { sarvamTTS, sarvamSTT, getAudioBuffer, isSarvamEnabled } from "./sarvam-tts.js";
 
 export const twilioVoiceRouter = Router();
+
+/**
+ * Transcribe browser mic audio using Sarvam Saaras STT
+ */
+twilioVoiceRouter.post("/sarvam/stt", async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { audioBase64, mimeType } = req.body as { audioBase64?: string; mimeType?: string };
+    if (!audioBase64) {
+      res.status(400).json({ error: "audioBase64 is required" });
+      return;
+    }
+    if (!isSarvamEnabled()) {
+      res.status(503).json({ error: "SARVAM_API_KEY not configured" });
+      return;
+    }
+    const transcript = await sarvamSTT(audioBase64, mimeType || "audio/webm");
+    res.status(200).json({ transcript });
+  } catch (err) {
+    console.error("[Sarvam STT Route Error]", err);
+    res.status(500).json({ error: "Speech transcription failed" });
+  }
+});
 
 function escapeXml(unsafe: string): string {
   return unsafe

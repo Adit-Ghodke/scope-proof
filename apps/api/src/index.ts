@@ -17,6 +17,7 @@ app.use(
 );
 app.use(
   express.json({
+    limit: "10mb",
     verify: (req, _res, buf) => {
       (req as unknown as { rawBody?: Buffer }).rawBody = buf;
     }

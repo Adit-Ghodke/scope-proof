@@ -29,17 +29,16 @@ export default function BrowserCallPage() {
   const [callId, setCallId] = useState<string>("");
   const [messages, setMessages] = useState<TurnMessage[]>([]);
   const [micActive, setMicActive] = useState(false);
-  const [isListening, setIsListening] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [transcript, setTranscript] = useState("");
-  const [liveVoiceText, setLiveVoiceText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
 
-  const recognitionRef = useRef<any>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const micActiveRef = useRef(false);
   const sendingRef = useRef(false);
   const isSpeakingRef = useRef(false);
@@ -52,21 +51,19 @@ export default function BrowserCallPage() {
   }
 
   function abortRecognition() {
-    if (resumeTimerRef.current) {
-      clearTimeout(resumeTimerRef.current);
-      resumeTimerRef.current = null;
-    }
-    if (silenceTimerRef.current) {
-      clearTimeout(silenceTimerRef.current);
-      silenceTimerRef.current = null;
-    }
-    if (recognitionRef.current) {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       try {
-        recognitionRef.current.abort();
+        mediaRecorderRef.current.onstop = null;
+        mediaRecorderRef.current.stop();
       } catch {}
     }
-    setIsListening(false);
-    setLiveVoiceText("");
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    audioChunksRef.current = [];
+    micActiveRef.current = false;
+    setMicActive(false);
   }
 
   useEffect(() => {
@@ -92,13 +89,8 @@ export default function BrowserCallPage() {
       startNewCall();
     }
     return () => {
-      micActiveRef.current = false;
       stopCurrentAudio();
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch {}
-      }
+      abortRecognition();
     };
   }, []);
 
@@ -164,14 +156,7 @@ export default function BrowserCallPage() {
 
   async function startNewCall() {
     stopCurrentAudio();
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.abort();
-      } catch {}
-    }
-    setMicActive(false);
-    micActiveRef.current = false;
-    setIsListening(false);
+    abortRecognition();
     setTranscript("");
     setIsLoading(true);
 
@@ -214,13 +199,6 @@ export default function BrowserCallPage() {
 
   function onAgentFinishedSpeaking() {
     updateSpeaking(false);
-    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
-    // Brief cooldown so speaker tail clears without cutting off the start of user speech
-    resumeTimerRef.current = setTimeout(() => {
-      if (micActiveRef.current && !sendingRef.current && !isSpeakingRef.current) {
-        startRecognitionSession();
-      }
-    }, 150);
   }
 
   function playServerAudio(url: string, fallbackText: string) {
@@ -264,112 +242,83 @@ export default function BrowserCallPage() {
     window.speechSynthesis.speak(utterance);
   }
 
-  function startRecognitionSession() {
-    if (typeof window === "undefined" || !micActiveRef.current || sendingRef.current) return;
+  async function toggleListening() {
+    if (isTranscribing || isLoading) return;
 
-    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRec) {
-      alert("Speech recognition is not supported in this browser. Please use Google Chrome or Microsoft Edge.");
-      setMicActive(false);
-      micActiveRef.current = false;
-      return;
-    }
-
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.abort();
-      } catch {}
-    }
-
-    const recognition = new SpeechRec();
-    recognition.lang = "en-IN";
-    recognition.interimResults = true;
-    recognition.continuous = true;
-    recognition.maxAlternatives = 1;
-
-    let sentInSession = false;
-    let latestInterim = "";
-
-    recognition.onstart = () => {
-      setIsListening(true);
-    };
-
-    recognition.onresult = (event: any) => {
-      if (sentInSession || isSpeakingRef.current || sendingRef.current) return;
-
-      let fullText = "";
-      for (let i = 0; i < event.results.length; i++) {
-        fullText += event.results[i][0].transcript + " ";
-      }
-      const cleaned = fullText.replace(/\s+/g, " ").trim();
-      if (!cleaned) return;
-
-      latestInterim = cleaned;
-      setLiveVoiceText(cleaned);
-
-      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-      silenceTimerRef.current = setTimeout(() => {
-        if (sentInSession || isSpeakingRef.current || sendingRef.current || !micActiveRef.current) return;
-        // Stop recognition first so Chrome flushes the last trailing words into onresult before onend sends
-        try {
-          recognition.stop();
-        } catch {}
-      }, 1500);
-    };
-
-    recognition.onerror = (event: any) => {
-      setIsListening(false);
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        setMicActive(false);
-        micActiveRef.current = false;
-        alert("Microphone permission was denied. Please allow mic access in your browser.");
-      }
-    };
-
-    recognition.onend = () => {
-      setIsListening(false);
-      if (silenceTimerRef.current) {
-        clearTimeout(silenceTimerRef.current);
-        silenceTimerRef.current = null;
-      }
-      if (micActiveRef.current && !sentInSession && !sendingRef.current && !isSpeakingRef.current) {
-        if (latestInterim.trim()) {
-          sentInSession = true;
-          const captured = latestInterim.trim();
-          latestInterim = "";
-          setLiveVoiceText("");
-          handleSendUtterance(captured);
-          return;
-        }
-        setTimeout(() => {
-          if (micActiveRef.current && !sendingRef.current && !isSpeakingRef.current) {
-            startRecognitionSession();
-          }
-        }, 50);
-      }
-    };
-
-    recognitionRef.current = recognition;
-    try {
-      recognition.start();
-    } catch {
-      setIsListening(false);
-    }
-  }
-
-  function toggleListening() {
+    // Stop recording and send to Sarvam STT
     if (micActiveRef.current) {
       micActiveRef.current = false;
       setMicActive(false);
-      abortRecognition();
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+      }
       return;
     }
 
-    // Clicking mic stops any current AI speech and unlocks audio playback
+    // Start recording cleanly with MediaRecorder
     stopCurrentAudio();
-    micActiveRef.current = true;
-    setMicActive(true);
-    startRecognitionSession();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : "";
+
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+
+        const recordedType = recorder.mimeType || "audio/webm";
+        const blob = new Blob(audioChunksRef.current, { type: recordedType });
+        audioChunksRef.current = [];
+        if (blob.size < 500) return;
+
+        setIsTranscribing(true);
+        try {
+          const audioBase64 = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(String(reader.result || ""));
+            reader.onerror = () => reject(new Error("Failed to read audio"));
+            reader.readAsDataURL(blob);
+          });
+
+          const res = await fetch(`${API_BASE}/sarvam/stt`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ audioBase64, mimeType: recordedType })
+          });
+          if (!res.ok) throw new Error("Sarvam STT error");
+          const data = (await res.json()) as { transcript?: string };
+          const text = (data.transcript || "").trim();
+          if (text) {
+            await handleSendUtterance(text);
+          }
+        } catch (err) {
+          console.error("Sarvam STT failed:", err);
+        } finally {
+          setIsTranscribing(false);
+        }
+      };
+
+      micActiveRef.current = true;
+      setMicActive(true);
+      recorder.start();
+    } catch {
+      alert("Microphone access denied or unavailable. Please allow microphone permission in your browser.");
+      micActiveRef.current = false;
+      setMicActive(false);
+    }
   }
 
   async function handleSendUtterance(rawText: string) {
@@ -381,13 +330,7 @@ export default function BrowserCallPage() {
     setIsLoading(true);
     setTranscript("");
     stopCurrentAudio();
-
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.abort();
-      } catch {}
-    }
-    setIsListening(false);
+    abortRecognition();
 
     const callerMsgId = `caller_${Date.now()}`;
     setMessages((prev) => [...prev, { id: callerMsgId, sender: "caller", text: textToSend }]);
@@ -560,11 +503,10 @@ export default function BrowserCallPage() {
         <div className="flex items-center gap-3 w-full md:w-auto">
           <button
             onClick={toggleListening}
-            className={`flex items-center justify-center h-14 w-14 rounded-full shadow-lg transition transform active:scale-95 shrink-0 ${
+            disabled={isTranscribing || isLoading}
+            className={`flex items-center justify-center h-14 w-14 rounded-full shadow-lg transition transform active:scale-95 shrink-0 disabled:opacity-60 ${
               micActive
-                ? isListening
-                  ? "bg-rose-600 hover:bg-rose-500 text-white animate-pulse"
-                  : "bg-amber-600 hover:bg-amber-500 text-white"
+                ? "bg-rose-600 hover:bg-rose-500 text-white animate-pulse"
                 : "bg-indigo-600 hover:bg-indigo-500 text-white"
             }`}
           >
@@ -573,18 +515,22 @@ export default function BrowserCallPage() {
 
           <div>
             <div className="text-sm font-bold text-white flex items-center gap-2">
-              {isSpeaking ? (
+              {isTranscribing ? (
+                "Transcribing with Sarvam AI..."
+              ) : isSpeaking ? (
                 <>
                   <Volume2 className="w-4 h-4 text-emerald-400 animate-pulse" /> Agent speaking...
                 </>
               ) : micActive ? (
-                isListening ? "Speak now — listening... (click mic to stop)" : "Starting mic..."
+                "Recording... Click mic again to send"
               ) : (
-                "Click mic to start talking"
+                "Click mic to speak"
               )}
             </div>
             <div className="text-xs text-slate-400">
-              {liveVoiceText ? `Hearing: "${liveVoiceText}"` : "Or type a message on the right and hit Send."}
+              {micActive
+                ? "Speak your full sentence clearly, then click the red mic button to send."
+                : "Powered by Sarvam AI STT, or type on the right and hit Send."}
             </div>
           </div>
         </div>
