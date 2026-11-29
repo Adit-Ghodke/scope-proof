@@ -103,38 +103,3 @@ export function getAudioBuffer(audioId: string): Buffer | null {
 export function isSarvamEnabled(): boolean {
   return !!(config.SARVAM_API_KEY && config.SARVAM_API_KEY.length > 0);
 }
-
-/**
- * Transcribe audio buffer via Sarvam Saaras Speech-to-Text API.
- */
-export async function sarvamSTT(
-  audioBase64: string,
-  mimeType: string = "audio/webm"
-): Promise<string> {
-  const cleanBase64 = audioBase64.replace(/^data:[^;]+;base64,/, "");
-  const buffer = Buffer.from(cleanBase64, "base64");
-
-  const ext = mimeType.includes("mp4") ? "mp4" : mimeType.includes("wav") ? "wav" : mimeType.includes("ogg") ? "ogg" : "webm";
-  const form = new FormData();
-  form.append("file", new Blob([buffer], { type: mimeType }), `speech.${ext}`);
-  form.append("model", "saaras:v3");
-  form.append("mode", "transcribe");
-  form.append("language_code", "en-IN");
-
-  const res = await fetch("https://api.sarvam.ai/speech-to-text", {
-    method: "POST",
-    headers: {
-      "api-subscription-key": config.SARVAM_API_KEY || ""
-    },
-    body: form
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    console.error("[Sarvam STT Error]", res.status, errText);
-    throw new Error(`Sarvam STT failed: ${res.status}`);
-  }
-
-  const data = (await res.json()) as { transcript?: string };
-  return (data.transcript || "").trim();
-}
