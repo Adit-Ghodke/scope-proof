@@ -61,10 +61,22 @@ export default function RootLayout({
                 Live Transcript
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
               </Link>
+              <Link
+                href="/browser-call"
+                className="px-3.5 py-2 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold transition-colors flex items-center gap-1.5"
+              >
+                🎙️ Talk to Agent
+              </Link>
             </nav>
           </div>
 
           <div className="flex items-center space-x-3 text-xs">
+            <Link
+              href="/browser-call"
+              className="md:hidden px-3 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold"
+            >
+              🎙️ Talk to Agent
+            </Link>
             {/* Carrier Status Pills */}
             <div className="hidden lg:flex items-center gap-2 border border-slate-800 bg-slate-900/60 rounded-full px-3 py-1">
               <span className="h-2 w-2 rounded-full bg-indigo-400"></span>

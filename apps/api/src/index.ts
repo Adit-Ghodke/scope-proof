@@ -10,7 +10,11 @@ import { twilioVoiceRouter } from "./routes/twilio-voice.js";
 
 export const app = express();
 
-app.use(cors());
+app.use(
+  cors({
+    exposedHeaders: ["X-Spoken-Text", "X-Gate-Verdict", "X-Gate-Flags"]
+  })
+);
 app.use(
   express.json({
     verify: (req, _res, buf) => {
@@ -40,6 +44,10 @@ export function startServer(port = config.PORT) {
 }
 
 // Start automatically only if run directly
-if (process.argv[1] && process.argv[1].endsWith("index.js") && process.env.NODE_ENV !== "test") {
+if (
+  process.argv[1] &&
+  (process.argv[1].endsWith("index.js") || process.argv[1].endsWith("index.ts")) &&
+  process.env.NODE_ENV !== "test"
+) {
   startServer();
 }

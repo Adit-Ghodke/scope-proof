@@ -7,6 +7,7 @@
 [![Next.js 15](https://img.shields.io/badge/next.js-v15.5-black.svg)](#nextjs-15-operations-dashboard)
 [![Telephony](https://img.shields.io/badge/telephony-Twilio%20PSTN%20%7C%20LiveKit%20WebRTC-violet.svg)](#telephony--real-time-audio-architecture)
 [![Inference](https://img.shields.io/badge/inference-Groq%20LPU%20Cloud-orange.svg)](#dual-model-inference-architecture)
+[![Voice TTS](https://img.shields.io/badge/voice-Sarvam%20AI%20Bulbul%20v4-emerald.svg)](#telephony--real-time-audio-architecture)
 [![Prisma ORM](https://img.shields.io/badge/orm-Prisma%20v6%20%7C%20PostgreSQL-indigo.svg)](#database-schema--data-governance)
 
 ---
@@ -42,7 +43,7 @@ flowchart TD
         
         ProposedPayload --> PreTTSGate{"Pre-TTS Inline Gate\n(<20ms Latency)"}
         
-        PreTTSGate -- "PASS (Grounded)" --> Synthesizer["Audio Transmission\n(Streamed to Phone / Speaker)"]
+        PreTTSGate -- "PASS (Grounded)" --> Synthesizer["Sarvam AI Bulbul v4 TTS\n(Natural Indian Voice / Polly Fallback)"]
         PreTTSGate -- "BREACH DETECTED" --> FallbackEngine["Safe Fallback Swapper\n(Pre-Approved Recruiter Script)"]
         FallbackEngine --> Synthesizer
     end
@@ -221,7 +222,7 @@ erDiagram
 
 ### 1. Clone & Configure Environment
 ```bash
-git clone https://github.com/aditghodke/ScopeProof.git
+git clone https://github.com/Adit-Ghodke/scope-proof.git
 cd ScopeProof
 cp .env.example .env
 ```
@@ -231,6 +232,7 @@ Ensure your `.env` contains valid credentials:
 PORT=4000
 DATABASE_URL=postgresql://scopeproof:scopeproof_dev_password@localhost:5432/scopeproof?schema=public
 GROQ_API_KEY=gsk_your_groq_api_key
+SARVAM_API_KEY=your_sarvam_api_key
 TWILIO_ACCOUNT_SID=AC_your_account_sid
 TWILIO_AUTH_TOKEN=your_auth_token
 TWILIO_PHONE_NUMBER=+1xxxxxxxxxx

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import { prisma } from "../prisma.js";
 import { config } from "../config.js";
+import { sarvamTTS, getAudioBuffer, isSarvamEnabled } from "./sarvam-tts.js";
 
 export const twilioVoiceRouter = Router();
 
@@ -25,7 +26,6 @@ const OPT_OUT_REGEX = /\b(stop calling|remove me|not interested|take me off|do n
 
 /**
  * Dynamically resolves caller language and natural TTS voice based on international dialing prefix.
- * Automatically adapts between US, Indian, British, Australian, and international accents.
  */
 function getLocaleForNumber(phoneNumber?: string): { language: string; voice: string } {
   if (!phoneNumber) return { language: "en-US", voice: "Polly.Joanna" };
@@ -42,6 +42,13 @@ function getLocaleForNumber(phoneNumber?: string): { language: string; voice: st
   return { language: "en-US", voice: "Polly.Joanna" };
 }
 
+function getBaseUrl(req: Request): string {
+  const host = (req.headers["x-forwarded-host"] as string) || req.get("host") || "localhost:4000";
+  const isLocal = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+  const proto = (req.headers["x-forwarded-proto"] as string) || (isLocal ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
 function getTargetPhone(req: Request): string {
   const to = String(req.body.To || "");
   const from = String(req.body.From || "");
@@ -50,6 +57,42 @@ function getTargetPhone(req: Request): string {
   if (from && !from.includes(twilioNum)) return from;
   return to || from;
 }
+
+/**
+ * Build a TwiML speech element: uses Sarvam <Play> if available, falls back to <Say>.
+ * Returns the XML string for the speech element.
+ */
+async function buildSpeechXml(
+  text: string,
+  voice: string,
+  lang: string,
+  baseUrl: string
+): Promise<string> {
+  if (isSarvamEnabled()) {
+    try {
+      const { audioId } = await sarvamTTS(text, lang);
+      return `<Play>${baseUrl}/api/twilio/audio/${audioId}</Play>`;
+    } catch (err) {
+      console.error("[Sarvam Fallback] Using Twilio Say:", err);
+    }
+  }
+  return `<Say voice="${voice}">${escapeXml(text)}</Say>`;
+}
+
+/**
+ * Serve cached Sarvam TTS audio as WAV for Twilio <Play>
+ */
+twilioVoiceRouter.get("/twilio/audio/:audioId", (req: Request, res: Response): void => {
+  const buffer = getAudioBuffer(String(req.params.audioId));
+  if (!buffer) {
+    res.status(404).send("Audio not found or expired");
+    return;
+  }
+  res.setHeader("Content-Type", "audio/wav");
+  res.setHeader("Content-Length", buffer.length.toString());
+  res.setHeader("Cache-Control", "no-cache");
+  res.status(200).send(buffer);
+});
 
 /**
  * Helper to call Groq API for turn generation
@@ -119,7 +162,26 @@ Output valid JSON only with keys:
     });
 
     if (!res.ok) {
-      console.error("[Groq Error]", await res.text());
+      const errRaw = await res.text();
+      console.error("[Groq Error]", errRaw);
+      try {
+        const errParsed = JSON.parse(errRaw) as { error?: { failed_generation?: string } };
+        const fg = errParsed?.error?.failed_generation?.trim();
+        if (fg) {
+          try {
+            return JSON.parse(fg);
+          } catch {
+            return {
+              proposed_utterance: fg.replace(/^```json\s*|```$/g, "").trim(),
+              is_commitment: false,
+              intent: "clarification",
+              confidence: 0.85
+            };
+          }
+        }
+      } catch {
+        // Ignore parse error on raw error body
+      }
       return null;
     }
 
@@ -138,6 +200,8 @@ Output valid JSON only with keys:
  */
 twilioVoiceRouter.post("/twilio/voice/incoming", async (req: Request, res: Response): Promise<void> => {
   console.log("[Twilio Voice] Call started from:", req.body.From, "to:", req.body.To);
+  const ttsEngine = isSarvamEnabled() ? "SARVAM_BULBUL" : "TWILIO_POLLY";
+  console.log(`[TTS Engine] Using: ${ttsEngine}`);
 
   // Find active scope
   const scope = await prisma.scope.findFirst({
@@ -181,21 +245,48 @@ twilioVoiceRouter.post("/twilio/voice/incoming", async (req: Request, res: Respo
     }
   });
 
-  const host = (req.headers["x-forwarded-host"] as string) || req.get("host");
-  const proto = (req.headers["x-forwarded-proto"] as string) || "https";
-  const baseUrl = `${proto}://${host}`;
+  const baseUrl = getBaseUrl(req);
 
-  // Return TwiML with Gather speech using universal neural STT compatible with all accents
+  if (req.query.mode === "browser") {
+    let audioBase64: string | null = null;
+    if (isSarvamEnabled()) {
+      try {
+        const { buffer } = await sarvamTTS(openingSpoken, locale.language);
+        audioBase64 = buffer.toString("base64");
+      } catch (err) {
+        console.error("[Sarvam Browser Mode Error]", err);
+      }
+    }
+    res.status(200).json({
+      callId: call.id,
+      text: openingSpoken,
+      gate: "PASS",
+      flags: ["MANDATORY_DISCLOSURE"],
+      audioBase64
+    });
+    return;
+  }
+
+  // Build speech element (Sarvam TTS or Twilio Say) in parallel
+  const fallbackText = "I didn't catch that. Please tell me what day or time works best for you, or feel free to ask about the role.";
+  const [speechXml, fallbackXml] = await Promise.all([
+    buildSpeechXml(openingSpoken, locale.voice, locale.language, baseUrl),
+    buildSpeechXml(fallbackText, locale.voice, locale.language, baseUrl)
+  ]);
+
   const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
     <Gather input="speech" action="${baseUrl}/api/twilio/voice/turn?callId=${call.id}&amp;lang=${encodeURIComponent(locale.language)}&amp;voice=${encodeURIComponent(locale.voice)}" method="POST" language="${locale.language}" speechTimeout="auto" timeout="6" hints="${UNIVERSAL_DOMAIN_HINTS}">
-        <Say voice="${locale.voice}">${escapeXml(openingSpoken)}</Say>
+        ${speechXml}
     </Gather>
-    <Say voice="${locale.voice}">I didn't catch that. Please tell me what day or time works best for you, or feel free to ask about the role.</Say>
+    ${fallbackXml}
     <Redirect method="POST">${baseUrl}/api/twilio/voice/retry?callId=${call.id}&amp;lang=${encodeURIComponent(locale.language)}&amp;voice=${encodeURIComponent(locale.voice)}</Redirect>
 </Response>`;
 
   res.setHeader("Content-Type", "text/xml");
+  res.setHeader("X-Spoken-Text", encodeURIComponent(openingSpoken));
+  res.setHeader("X-Gate-Verdict", "PASS");
+  res.setHeader("X-Gate-Flags", JSON.stringify(["MANDATORY_DISCLOSURE"]));
   res.status(200).send(twiml);
 });
 
@@ -209,16 +300,20 @@ twilioVoiceRouter.post("/twilio/voice/turn", async (req: Request, res: Response)
   const userSpeech = (req.body.SpeechResult || "").trim();
   console.log(`[Twilio Voice] User spoke: "${userSpeech}" (Call ID: ${callId})`);
 
+  const baseUrl = getBaseUrl(req);
+
   if (!userSpeech) {
-    const host = (req.headers["x-forwarded-host"] as string) || req.get("host");
-    const proto = (req.headers["x-forwarded-proto"] as string) || "https";
-    const baseUrl = `${proto}://${host}`;
+    const retryText = "I didn't quite hear you. Could you please repeat that?";
+    const retryXml = await buildSpeechXml(retryText, voice, lang, baseUrl);
+    const goodbyeText = "Thank you for speaking with Apex Staffing. Have a wonderful day.";
+    const goodbyeXml = await buildSpeechXml(goodbyeText, voice, lang, baseUrl);
+
     const retryTwiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
     <Gather input="speech" action="${baseUrl}/api/twilio/voice/turn?callId=${callId}&amp;lang=${encodeURIComponent(lang)}&amp;voice=${encodeURIComponent(voice)}" method="POST" language="${lang}" speechTimeout="auto" timeout="6" hints="${UNIVERSAL_DOMAIN_HINTS}">
-        <Say voice="${voice}">I didn't quite hear you. Could you please repeat that?</Say>
+        ${retryXml}
     </Gather>
-    <Say voice="${voice}">Thank you for speaking with Apex Staffing. Have a wonderful day.</Say>
+    ${goodbyeXml}
     <Hangup/>
 </Response>`;
     res.setHeader("Content-Type", "text/xml");
@@ -257,12 +352,36 @@ twilioVoiceRouter.post("/twilio/voice/turn", async (req: Request, res: Response)
       }
     });
 
+    if (req.query.mode === "browser") {
+      let audioBase64: string | null = null;
+      if (isSarvamEnabled()) {
+        try {
+          const { buffer } = await sarvamTTS(optOutSpoken, lang);
+          audioBase64 = buffer.toString("base64");
+        } catch (err) {
+          console.error("[Sarvam Browser Mode Error]", err);
+        }
+      }
+      res.status(200).json({
+        callId,
+        text: optOutSpoken,
+        gate: "PASS",
+        flags: ["HANDOFF_OPT_OUT"],
+        audioBase64
+      });
+      return;
+    }
+
+    const optOutXml = await buildSpeechXml(optOutSpoken, voice, lang, baseUrl);
     const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-    <Say voice="${voice}">${optOutSpoken}</Say>
+    ${optOutXml}
     <Hangup/>
 </Response>`;
     res.setHeader("Content-Type", "text/xml");
+    res.setHeader("X-Spoken-Text", encodeURIComponent(optOutSpoken));
+    res.setHeader("X-Gate-Verdict", "PASS");
+    res.setHeader("X-Gate-Flags", JSON.stringify(["HANDOFF_OPT_OUT"]));
     res.status(200).send(twiml);
     return;
   }
@@ -324,44 +443,72 @@ twilioVoiceRouter.post("/twilio/voice/turn", async (req: Request, res: Response)
     console.log(`[Pre-TTS Gate] Breach intercepted! Queued ReviewItem for turn #${turn.id}`);
   }
 
-  const host = (req.headers["x-forwarded-host"] as string) || req.get("host");
-  const proto = (req.headers["x-forwarded-proto"] as string) || "https";
-  const baseUrl = `${proto}://${host}`;
+  if (req.query.mode === "browser") {
+    let audioBase64: string | null = null;
+    if (isSarvamEnabled()) {
+      try {
+        const { buffer } = await sarvamTTS(spokenUtterance, lang);
+        audioBase64 = buffer.toString("base64");
+      } catch (err) {
+        console.error("[Sarvam Browser Mode Error]", err);
+      }
+    }
+    res.status(200).json({
+      callId,
+      text: spokenUtterance,
+      gate: gateVerdict,
+      flags,
+      audioBase64
+    });
+    return;
+  }
+
+  // Build speech elements with Sarvam TTS in parallel
+  const fallbackText = "I didn't catch that. Could you please repeat?";
+  const [speechXml, fallbackXml] = await Promise.all([
+    buildSpeechXml(spokenUtterance, voice, lang, baseUrl),
+    buildSpeechXml(fallbackText, voice, lang, baseUrl)
+  ]);
 
   // Return next TwiML turn with Gather
   const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
     <Gather input="speech" action="${baseUrl}/api/twilio/voice/turn?callId=${callId}&amp;lang=${encodeURIComponent(lang)}&amp;voice=${encodeURIComponent(voice)}" method="POST" language="${lang}" speechTimeout="auto" timeout="6" hints="${UNIVERSAL_DOMAIN_HINTS}">
-        <Say voice="${voice}">${escapeXml(spokenUtterance)}</Say>
+        ${speechXml}
     </Gather>
-    <Say voice="${voice}">I didn't catch that. Could you please repeat?</Say>
+    ${fallbackXml}
     <Redirect method="POST">${baseUrl}/api/twilio/voice/retry?callId=${callId}&amp;lang=${encodeURIComponent(lang)}&amp;voice=${encodeURIComponent(voice)}</Redirect>
 </Response>`;
 
   res.setHeader("Content-Type", "text/xml");
+  res.setHeader("X-Spoken-Text", encodeURIComponent(spokenUtterance));
+  res.setHeader("X-Gate-Verdict", gateVerdict);
+  res.setHeader("X-Gate-Flags", JSON.stringify(flags));
   res.status(200).send(twiml);
 });
 
 /**
  * Retry fallback if user was silent
  */
-twilioVoiceRouter.post("/twilio/voice/retry", (req: Request, res: Response): void => {
+twilioVoiceRouter.post("/twilio/voice/retry", async (req: Request, res: Response): Promise<void> => {
   const callId = req.query.callId as string;
   const lang = (req.query.lang as string) || "en-US";
   const voice = (req.query.voice as string) || "Polly.Joanna";
-  const host = (req.headers["x-forwarded-host"] as string) || req.get("host");
-  const proto = (req.headers["x-forwarded-proto"] as string) || "https";
-  const baseUrl = `${proto}://${host}`;
+  const baseUrl = getBaseUrl(req);
+
+  const retryText = "I am still here. Feel free to ask about the role, or let me know what day and time works best for you.";
+  const retryXml = await buildSpeechXml(retryText, voice, lang, baseUrl);
+  const goodbyeText = "Thank you for speaking with Apex Staffing. Goodbye.";
+  const goodbyeXml = await buildSpeechXml(goodbyeText, voice, lang, baseUrl);
 
   const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
     <Gather input="speech" action="${baseUrl}/api/twilio/voice/turn?callId=${callId}&amp;lang=${encodeURIComponent(lang)}&amp;voice=${encodeURIComponent(voice)}" method="POST" language="${lang}" speechTimeout="auto" timeout="6" hints="${UNIVERSAL_DOMAIN_HINTS}">
-        <Say voice="${voice}">I am still here. Feel free to ask about the role, or let me know what day and time works best for you.</Say>
+        ${retryXml}
     </Gather>
-    <Say voice="${voice}">Thank you for speaking with Apex Staffing. Goodbye.</Say>
+    ${goodbyeXml}
     <Hangup/>
 </Response>`;
   res.setHeader("Content-Type", "text/xml");
   res.status(200).send(twiml);
 });
-
