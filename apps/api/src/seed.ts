@@ -512,7 +512,7 @@ export async function seed() {
 }
 
 // Auto-run if executed directly
-if (process.argv[1] && process.argv[1].endsWith("seed.js")) {
+if (process.argv[1] && (process.argv[1].endsWith("seed.js") || process.argv[1].endsWith("seed.ts"))) {
   seed()
     .then(() => process.exit(0))
     .catch((err) => {
