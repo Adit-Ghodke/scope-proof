@@ -44,6 +44,7 @@ export default function BrowserCallPage() {
   const sendingRef = useRef(false);
   const isSpeakingRef = useRef(false);
   const callIdRef = useRef("");
+  const initStartedRef = useRef(false);
 
   function updateSpeaking(val: boolean) {
     isSpeakingRef.current = val;
@@ -86,7 +87,10 @@ export default function BrowserCallPage() {
   // Initialize Call Session & cleanup on unmount
   useEffect(() => {
     setMounted(true);
-    startNewCall();
+    if (!initStartedRef.current) {
+      initStartedRef.current = true;
+      startNewCall();
+    }
     return () => {
       micActiveRef.current = false;
       stopCurrentAudio();
@@ -100,6 +104,8 @@ export default function BrowserCallPage() {
 
   function stopCurrentAudio() {
     if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
       audioRef.current.pause();
       audioRef.current = null;
     }
@@ -230,7 +236,11 @@ export default function BrowserCallPage() {
         speakAudio(fallbackText);
       };
       audio.play().catch((err) => {
-        console.warn("[Sarvam Audio] Autoplay/play error, falling back:", err);
+        console.warn("[Sarvam Audio] Autoplay/play blocked by browser:", err);
+        if (err?.name === "NotAllowedError") {
+          updateSpeaking(false);
+          return;
+        }
         speakAudio(fallbackText);
       });
     } catch {
