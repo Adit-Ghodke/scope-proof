@@ -290,7 +290,7 @@ export default function BrowserCallPage() {
     let sentInSession = false;
     let latestInterim = "";
 
-    recognition.onstart = () => {
+    recognition.onaudiostart = () => {
       setIsListening(true);
     };
 
@@ -314,7 +314,7 @@ export default function BrowserCallPage() {
         try {
           recognition.stop();
         } catch {}
-      }, 1500);
+      }, 2000);
     };
 
     recognition.onerror = (event: any) => {
