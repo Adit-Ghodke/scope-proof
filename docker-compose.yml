@@ -17,6 +17,35 @@ services:
       timeout: 3s
       retries: 10
 
+  api:
+    build: .
+    container_name: scopeproof_api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      DATABASE_URL: postgresql://scopeproof:scopeproof_dev_password@db:5432/scopeproof?schema=public
+    ports:
+      - "4000:4000"
+    working_dir: /app/apps/api
+    command: sh -c "npx prisma db push && pnpm seed && node dist/index.js"
+
+  web:
+    build: .
+    container_name: scopeproof_web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      PORT: 3000
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    working_dir: /app/apps/web
+    command: pnpm start -p 3000
+
 volumes:
   pgdata:
-

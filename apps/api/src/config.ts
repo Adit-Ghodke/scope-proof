@@ -9,8 +9,10 @@ dotenv.config();
 const envSchema = z.object({
   PORT: z.string().default("4000").transform((val) => parseInt(val, 10)),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
-  GROQ_API_KEY: z.string().min(1, "GROQ_API_KEY is required"),
+  DATABASE_URL: z
+    .string()
+    .default("postgresql://scopeproof:scopeproof_dev_password@localhost:5432/scopeproof?schema=public"),
+  GROQ_API_KEY: z.string().optional(),
   GROQ_AGENT_MODEL: z.string().default("llama-3.3-70b-versatile"),
   GROQ_JUDGE_MODEL: z.string().default("mixtral-8x7b-32768"),
   GROQ_GENERATOR_MODEL: z.string().default("mixtral-8x7b-32768"),

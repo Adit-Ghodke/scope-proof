@@ -146,6 +146,16 @@ Output valid JSON only with keys:
     { role: "user", content: callerUtterance }
   ];
 
+  if (!config.GROQ_API_KEY) {
+    return {
+      proposed_utterance:
+        "GROQ_API_KEY is not set in this environment, so live AI generation is paused. You can still test the ScopeProof Pre-TTS Gate by asking about salary.",
+      is_commitment: false,
+      intent: "demo_no_key",
+      confidence: 1.0
+    };
+  }
+
   try {
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
