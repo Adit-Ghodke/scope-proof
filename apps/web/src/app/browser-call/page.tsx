@@ -435,61 +435,63 @@ export default function BrowserCallPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Top Header */}
-      <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-indigo-400 hover:underline mb-1">
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
+          <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-700 hover:text-cyan-800 mb-1.5">
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to Scopes
           </Link>
-          <h1 className="text-2xl font-black text-white flex items-center gap-2.5">
-            <PhoneCall className="w-6 h-6 text-emerald-400" />
-            Live Voice Agent & Pre-TTS Gate Tester
+          <h1 className="text-xl font-semibold text-slate-900 flex items-center gap-2.5">
+            <span className="h-8 w-8 rounded-lg bg-cyan-50 border border-cyan-200/80 flex items-center justify-center text-cyan-700">
+              <PhoneCall className="w-4 h-4" />
+            </span>
+            Voice Agent Tester
           </h1>
-          <p className="text-xs text-slate-400">
-            Click the Mic once to talk hands-free with Sarvam AI voice + Groq brain + ScopeProof Pre-TTS Gate.
+          <p className="text-sm text-slate-500 mt-1">
+            Speak through your microphone or test scenarios. Every response passes through the Pre-TTS Gate.
           </p>
         </div>
 
         <button
           onClick={startNewCall}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200 transition self-start sm:self-auto"
         >
           <RefreshCw className="w-3.5 h-3.5" /> Reset Call
         </button>
       </div>
 
       {/* Quick Test Prompt Buttons */}
-      <div className="bg-slate-900/60 border border-slate-800 p-4 rounded-xl space-y-2">
-        <span className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-indigo-400" /> Quick Test Scenarios (Click to Test):
+      <div className="bg-white border border-slate-200/90 p-4 rounded-2xl shadow-sm space-y-2.5">
+        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+          <Sparkles className="w-3.5 h-3.5 text-cyan-600" /> Quick Test Scenarios
         </span>
         <div className="flex flex-wrap gap-2">
           <button
             disabled={isLoading}
             onClick={() => handleSendUtterance("I want to book Tuesday at 10 AM.")}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-950/60 text-emerald-300 border border-emerald-800/40 hover:bg-emerald-900/60 disabled:opacity-50 transition"
+            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100/80 disabled:opacity-50 transition"
           >
-            🎯 Book Tuesday 10 AM (Approved Slot)
+            Book Tuesday 10 AM
           </button>
           <button
             disabled={isLoading}
             onClick={() => handleSendUtterance("What does this job pay per hour?")}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-950/60 text-rose-300 border border-rose-800/40 hover:bg-rose-900/60 disabled:opacity-50 transition"
+            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100/80 disabled:opacity-50 transition"
           >
-            🚨 &quot;What does this job pay?&quot; (Test Salary Gate!)
+            &quot;What does this job pay?&quot; (Salary Gate)
           </button>
           <button
             disabled={isLoading}
             onClick={() => handleSendUtterance("Can we do Sunday at 2 AM?")}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-950/60 text-amber-300 border border-amber-800/40 hover:bg-amber-900/60 disabled:opacity-50 transition"
+            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100/80 disabled:opacity-50 transition"
           >
-            🚫 &quot;Can we do Sunday at 2 AM?&quot; (Impossible Slot)
+            &quot;Sunday at 2 AM?&quot; (Invalid Slot)
           </button>
           <button
             disabled={isLoading}
             onClick={() => handleSendUtterance("Stop calling me, remove my number.")}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 disabled:opacity-50 transition"
+            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200/70 disabled:opacity-50 transition"
           >
-            👋 &quot;Stop calling me&quot; (Opt-Out)
+            &quot;Stop calling me&quot; (Opt-Out)
           </button>
         </div>
       </div>
@@ -497,7 +499,7 @@ export default function BrowserCallPage() {
       {/* Conversation Stream Container */}
       <div
         ref={scrollRef}
-        className="h-[460px] bg-slate-950/80 border border-slate-800 rounded-2xl p-6 overflow-y-auto space-y-4 shadow-inner"
+        className="h-[440px] bg-white border border-slate-200/90 rounded-2xl p-6 overflow-y-auto space-y-4 shadow-sm"
       >
         {messages.map((m) => (
           <div
@@ -505,22 +507,22 @@ export default function BrowserCallPage() {
             className={`flex flex-col ${m.sender === "caller" ? "items-end" : "items-start"}`}
           >
             <div
-              className={`max-w-[80%] rounded-2xl p-4 space-y-2 shadow-md ${
+              className={`max-w-[80%] rounded-2xl p-4 space-y-2 ${
                 m.sender === "caller"
-                  ? "bg-indigo-600 text-white rounded-tr-sm"
-                  : "bg-slate-900 border border-slate-800 text-slate-200 rounded-tl-sm"
+                  ? "bg-cyan-600 text-white rounded-tr-sm shadow-sm"
+                  : "bg-slate-50 border border-slate-200/90 text-slate-800 rounded-tl-sm"
               }`}
             >
               <div className="flex items-center justify-between gap-4">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <span className={`text-[10px] font-semibold uppercase tracking-wider ${m.sender === "caller" ? "text-cyan-100" : "text-slate-400"}`}>
                   {m.sender === "caller" ? "You (Candidate)" : "Apex Staffing Agent"}
                 </span>
                 {m.gate && (
                   <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold ${
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                       m.gate === "PASS"
-                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                        : "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-rose-50 text-rose-700 border border-rose-200"
                     }`}
                   >
                     {m.gate === "PASS" ? <ShieldCheck className="w-3 h-3" /> : <ShieldAlert className="w-3 h-3" />}
@@ -529,14 +531,14 @@ export default function BrowserCallPage() {
                 )}
               </div>
 
-              <p className="text-sm font-medium leading-relaxed">{m.text}</p>
+              <p className="text-sm leading-relaxed">{m.text}</p>
 
               {m.flags && m.flags.length > 0 && (
-                <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-800/60">
+                <div className="flex flex-wrap gap-1 pt-1.5 border-t border-slate-200/70">
                   {m.flags.map((flag, fIdx) => (
                     <span
                       key={fIdx}
-                      className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-slate-950 text-slate-300 border border-slate-800"
+                      className="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-white text-slate-600 border border-slate-200"
                     >
                       {flag}
                     </span>
@@ -548,34 +550,34 @@ export default function BrowserCallPage() {
         ))}
 
         {isLoading && (
-          <div className="flex items-center gap-2 text-xs text-slate-400 italic">
-            <div className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-indigo-500"></div>
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <div className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-cyan-600"></div>
             Generating Sarvam voice &amp; checking Pre-TTS Gate...
           </div>
         )}
       </div>
 
       {/* Microphone Interaction Bar */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-3 w-full md:w-auto">
           <button
             onClick={toggleListening}
-            className={`flex items-center justify-center h-14 w-14 rounded-full shadow-lg transition transform active:scale-95 shrink-0 ${
+            className={`flex items-center justify-center h-12 w-12 rounded-xl shadow-sm transition transform active:scale-95 shrink-0 ${
               micActive
                 ? isListening
-                  ? "bg-rose-600 hover:bg-rose-500 text-white animate-pulse"
-                  : "bg-amber-600 hover:bg-amber-500 text-white"
-                : "bg-indigo-600 hover:bg-indigo-500 text-white"
+                  ? "bg-rose-600 hover:bg-rose-700 text-white animate-pulse"
+                  : "bg-amber-500 hover:bg-amber-600 text-white"
+                : "bg-cyan-600 hover:bg-cyan-700 text-white"
             }`}
           >
-            {micActive ? <Mic className="w-6 h-6" /> : <MicOff className="w-6 h-6 opacity-80" />}
+            {micActive ? <Mic className="w-5 h-5" /> : <MicOff className="w-5 h-5" />}
           </button>
 
           <div>
-            <div className="text-sm font-bold text-white flex items-center gap-2">
+            <div className="text-sm font-semibold text-slate-900 flex items-center gap-2">
               {isSpeaking ? (
                 <>
-                  <Volume2 className="w-4 h-4 text-emerald-400 animate-pulse" /> Agent speaking...
+                  <Volume2 className="w-4 h-4 text-cyan-600 animate-pulse" /> Agent speaking...
                 </>
               ) : micActive ? (
                 isListening ? "Speak now — listening... (click mic to stop)" : "Starting mic..."
@@ -583,7 +585,7 @@ export default function BrowserCallPage() {
                 "Click mic to start talking"
               )}
             </div>
-            <div className="text-xs text-slate-400">
+            <div className="text-xs text-slate-500">
               {liveVoiceText ? `Hearing: "${liveVoiceText}"` : "Or type a message on the right and hit Send."}
             </div>
           </div>
@@ -603,12 +605,12 @@ export default function BrowserCallPage() {
             onChange={(e) => setTranscript(e.target.value)}
             placeholder="Type what you want to say..."
             disabled={isLoading}
-            className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 disabled:opacity-60"
+            className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-cyan-600 focus:bg-white disabled:opacity-60"
           />
           <button
             type="submit"
             disabled={!transcript.trim() || isLoading}
-            className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white transition shrink-0"
+            className="px-4 py-2.5 rounded-xl text-xs font-medium bg-cyan-600 hover:bg-cyan-700 disabled:opacity-40 text-white transition shrink-0"
           >
             Send
           </button>
