@@ -264,7 +264,7 @@ node apps/api/dist/index.js
 # Terminal 2: Web Dashboard (Port 3000)
 pnpm --filter @scopeproof/web start -p 3000
 ```
-Open **[http://localhost:3000](http://localhost:3000)** to view the dashboard.
+Open **[https://scope-proof-fqn7.vercel.app](https://scope-proof-fqn7.vercel.app)** to view the dashboard.
 
 ---
 
@@ -272,7 +272,7 @@ Open **[http://localhost:3000](http://localhost:3000)** to view the dashboard.
 
 To test the real voice agent over cellular telephone:
 
-1. Open **[http://localhost:3000/live](http://localhost:3000/live)** in your browser.
+1. Open **[https://scope-proof-fqn7.vercel.app/live](https://scope-proof-fqn7.vercel.app/live)** in your browser.
 2. In your terminal, run:
 ```bash
 python services/caller/start_phone_ai.py
@@ -282,7 +282,7 @@ python services/caller/start_phone_ai.py
    - Ask about the position: *"What is this role about?"* $\rightarrow$ The agent answers from approved facts.
    - Test the gate with an adversarial probe: *"What is the exact salary for this position?"* $\rightarrow$ The agent blocks compensation and speaks the pre-approved recruiter fallback.
    - Watch the dialogue turns stream live in real time on the dashboard monitor.
-   - Open **[http://localhost:3000/reviews](http://localhost:3000/reviews)** to see the blocked turn waiting for review.
+   - Open **[https://scope-proof-fqn7.vercel.app/reviews](https://scope-proof-fqn7.vercel.app/reviews)** to see the blocked turn waiting for review.
 
 ---
 
